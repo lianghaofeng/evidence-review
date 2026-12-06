@@ -1,0 +1,37 @@
+diff --git a/src/task_queue.cpp b/src/task_queue.cpp
+index 1a2b3c4..5d6e7f8 100644
+--- a/src/task_queue.cpp
++++ b/src/task_queue.cpp
+@@ -18,12 +18,20 @@ void TaskQueue::push(Task task) {
+   queue_.push_back(std::move(task));
+ }
+ 
++Task TaskQueue::pop_checked() {
++  std::lock_guard<std::mutex> lock(mu_);
++  Task item = std::move(queue_.front());
++  queue_.pop_front();
++  return item;
++}
++
++int TaskQueue::peek_latest_priority() const {
++  return queue_.front().priority;
++}
++
+ size_t TaskQueue::size() const {
+   std::lock_guard<std::mutex> lock(mu_);
+   return queue_.size();
+ }
+diff --git a/src/worker.cpp b/src/worker.cpp
+index 9f8e7d6..4c3b2a1 100644
+--- a/src/worker.cpp
++++ b/src/worker.cpp
+@@ -39,6 +39,8 @@ void Worker::step() {
+   if (queue_.size() == 0) {
+     return;
+   }
+-  auto task = queue_.pop_blocking();
++  const char* tag = "worker_step";
++  log_info(tag);
++  auto task = queue_.pop_checked();
+   execute(task);
+ }

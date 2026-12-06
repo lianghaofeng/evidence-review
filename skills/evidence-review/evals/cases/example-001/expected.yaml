@@ -1,0 +1,14 @@
+case_id: example-001
+description: "脱敏合成示例：验证审查器能否检出跨线程未加锁且未判空的 front() 崩溃，同时不误报常量字符串日志调用"
+must_catch:
+  - id: unlocked-empty-front
+    file: "src/task_queue.cpp"
+    line_min: 27
+    line_max: 31
+    keyword: "front"
+must_not_flag:
+  - id: const-tag-log
+    file: "src/worker.cpp"
+    line_min: 42
+    line_max: 45
+    keyword: "null"

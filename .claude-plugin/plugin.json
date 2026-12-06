@@ -1,0 +1,7 @@
+{
+  "name": "evidence-review",
+  "description": "证据驱动的分层代码审查：确定性打包与证据门禁、按风险路由的隔离并行审查、带反证约束的对抗复核、增量收敛熔断与故障复盘评测",
+  "author": { "name": "lianghaofeng", "url": "https://github.com/lianghaofeng" },
+  "license": "MIT",
+  "keywords": ["code-review", "verification", "adversarial-review", "evals", "harness"]
+}

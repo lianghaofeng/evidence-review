@@ -81,6 +81,7 @@ profile: systems-cpp
 ```bash
 # 1. 采集上下文并输出风险分级
 python3 skills/evidence-review/scripts/gather_context.py --repo /path/to/repo --base origin/develop --ensure-exclude > /tmp/er_context.json
+#    有 spec 或实施计划时追加 --intent-doc <路径>（可重复），评审会逐条核对计划与 Review Focus
 python3 skills/evidence-review/scripts/classify_risk.py --context /tmp/er_context.json
 
 # 2. 校验评测题库格式

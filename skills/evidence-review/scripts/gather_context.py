@@ -475,6 +475,48 @@ def load_policy(policy_path: Path) -> dict[str, Any]:
     return deep_merge(DEFAULT_POLICY, parsed)
 
 
+def extract_review_focus(text: str) -> str:
+    """截取文档中标题含 Review Focus 的那一节原文，没有该节时返回空字符串。
+
+    截止条件：遇到同级或更高级标题，或遇到分隔线。计划文件常把任务写成更低一级的标题，
+    只看标题级别会把后面的任务正文一起截进来。围栏代码块里的 # 与 --- 不参与判断。
+    """
+    collected: list[str] = []
+    level = 0
+    in_fence = False
+    for line in text.splitlines():
+        if line.lstrip().startswith("```"):
+            in_fence = not in_fence
+        heading = None if in_fence else re.match(r"^(#{1,6})\s+(.*)$", line)
+        if heading:
+            if level and len(heading.group(1)) <= level:
+                break
+            if not level and "review focus" in heading.group(2).lower():
+                level = len(heading.group(1))
+                continue
+        if level and not in_fence and re.fullmatch(r"\s*(-{3,}|\*{3,}|_{3,})\s*", line):
+            break
+        if level:
+            collected.append(line)
+    return "\n".join(collected).strip()
+
+
+def load_intent_docs(paths: list[str]) -> list[dict[str, Any]]:
+    """登记 spec 与实施计划的绝对路径，并摘出各自的 Review Focus 原文。
+
+    只传路径不内联全文：正文由审查 Subagent 自行读取，避免撑大上下文 JSON。
+    路径不存在时抛出 FileNotFoundError，防止漏传文档却被当成「没有计划可核对」。
+    """
+    docs: list[dict[str, Any]] = []
+    for raw in paths:
+        path = Path(raw).expanduser().resolve()
+        if not path.is_file():
+            raise FileNotFoundError(f"--intent-doc 指定的文件不存在: {path}")
+        text = path.read_text(encoding="utf-8", errors="replace")
+        docs.append({"path": str(path), "review_focus": extract_review_focus(text)})
+    return docs
+
+
 def update_state_file(
     repo: Path,
     state_file: Path,
@@ -499,6 +541,9 @@ def main() -> int:
     parser.add_argument("--policy", default="", help="自定义 .review-policy.yaml 路径")
     parser.add_argument("--state-dir", default="", help="本地审查状态目录（默认 <repo>/.review-state）")
     parser.add_argument("--evidence", default="", help="运行证据 JSON 文件路径")
+    parser.add_argument(
+        "--intent-doc", action="append", default=[], help="本次改动的 spec 或实施计划路径，可重复传入"
+    )
     parser.add_argument("--max-diff-bytes", type=int, default=200000, help="单次 diff 文本最大字节数")
     parser.add_argument("--ensure-exclude", action="store_true", help="将 .review-state/ 写入 .git/info/exclude")
     parser.add_argument("--update-state", default="", help="从指定 JSON 文件更新当前分支审查状态")
@@ -519,6 +564,11 @@ def main() -> int:
         result = update_state_file(repo, state_file, Path(args.update_state).resolve(), args.ensure_exclude)
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
+
+    try:
+        intent_docs = load_intent_docs(args.intent_doc)
+    except FileNotFoundError as exc:
+        parser.error(str(exc))
 
     if args.ensure_exclude:
         ensure_git_info_exclude(repo)
@@ -586,6 +636,7 @@ def main() -> int:
         "public_interface_changes": public_interfaces,
         "test_files_changed": test_files,
         "matched_review_md": matched_review_md,
+        "intent_docs": intent_docs,
         "verification": verification,
         "diff_truncated": diff_truncated,
         "diff": diff_text,

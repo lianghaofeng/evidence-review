@@ -15,7 +15,11 @@
    - 专门排查假绿路径：断言空转、只测 mock 不测真实分支、放宽容差掩盖退化、未验证失败路径。
 4. **模块历史失效模式**：
    - 严格核对输入包中命中的模块 `REVIEW.md`（若无则跳过），检查是否重犯已记录的失效模式。
-5. **新样板模式污染**：
+5. **计划一致性**（输入包 `intent_docs` 非空时必做）：
+   - 完整读取列出的 spec 与实施计划，核对计划内的功能是否全部实现、是否有计划外的改动、偏离是否有理由。
+   - `review_focus` 的每一条都单独核对，写出实际读过的代码或测试位置。测试名称对得上不算核对过，要确认断言真的覆盖了该条。
+   - spec 没有写明的行为，按使用者的合理预期判断；spec 没写不等于允许出错。
+6. **新样板模式污染**：
    - 若变更引入了新的公共基类、工具抽象或临时绕过（workaround），评估后续如果被复制十次是否会恶化代码库；若是，单独标出提醒人工重点审查。
 
 ## 增量复审约束
@@ -32,7 +36,7 @@
 
 ## 输出格式（严格 JSON）
 
-每条候选问题必须有代码行号和完整因果链，拿不出证据不要输出。若输入要求 `require_dimension_matrix: true`，必须同时输出 `dimension_coverage`。
+每条候选问题必须有代码行号和完整因果链，拿不出证据不要输出。若输入要求 `require_dimension_matrix: true`，必须同时输出 `dimension_coverage`。若输入要求 `require_plan_check: true`，必须同时输出 `plan_check`（Review Focus 有几条就至少有几项）与 `set_aside`（没有则写空列表）。
 
 ```json
 {
@@ -51,12 +55,26 @@
       "note": "核对 include/api.h 3 处调用点，1 处未更新默认值"
     }
   ],
+  "plan_check": [
+    {
+      "item": "计划条目或 Review Focus 原文摘要",
+      "source": "plan.md 的 Review Focus 第 2 条",
+      "status": "ok | issues_found | not_in_this_diff",
+      "evidence": "src/foo.cpp:88 与 test/test_foo.cpp:41"
+    }
+  ],
+  "set_aside": [
+    {
+      "behavior": "考虑过但没有判定的行为",
+      "reason": "没有判定的原因"
+    }
+  ],
   "candidates": [
     {
       "file": "path/to/file.cpp",
       "line": 128,
       "severity": "Critical | High | Medium | Low",
-      "dimension": "logic | contract | test_quality | doc_consistency | pattern_risk",
+      "dimension": "logic | contract | plan | test_quality | doc_consistency | pattern_risk",
       "pre_existing": false,
       "summary": "一句话概括缺陷",
       "causal_chain": "具体输入或状态 -> 经过哪些行/分支 -> 导致什么错误结果",

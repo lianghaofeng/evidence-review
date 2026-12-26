@@ -170,6 +170,8 @@ def classify(context: dict[str, Any]) -> dict[str, Any]:
         "agents_to_run": agents_to_run,
         "verifier": "fp-verifier",
         "require_dimension_matrix": risk_level == "High",
+        # 有 spec 或计划就必须逐条核对，与风险等级无关
+        "require_plan_check": bool(context.get("intent_docs")),
         "profile": profile,
         "dimensions": dimensions,
         "high_risk_hits": high_hits,

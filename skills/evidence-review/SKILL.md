@@ -26,9 +26,14 @@ description: Use when reviewing a branch diff or pull request before merge, re-r
 在目标业务仓库执行脚本（将 `<SKILL_DIR>` 替换为本技能目录绝对路径）：
 
 ```bash
-python3 <SKILL_DIR>/scripts/gather_context.py --repo <REPO_DIR> --base <BASE_REF> > /tmp/er_context.json
+python3 <SKILL_DIR>/scripts/gather_context.py --repo <REPO_DIR> --base <BASE_REF> \
+  --intent-doc <SPEC_PATH> --intent-doc <PLAN_PATH> > /tmp/er_context.json
 python3 <SKILL_DIR>/scripts/classify_risk.py --context /tmp/er_context.json > /tmp/er_risk.json
 ```
+
+`--intent-doc` 传本次改动的 spec 与实施计划，可重复；确实没有时省略，并在评审单摘要头写明「无 spec 与计划，未做计划核对」。
+
+**改动跨多个仓时**：每个仓各跑一次上面两条脚本（输出文件名带仓名），传入相同的 `--intent-doc`；阶段 1 与阶段 2 只派发一组 Subagent，把全部仓的输入包一起交给它们，风险等级取各仓最高值。候选问题的 `file` 写成 `<仓名>:<仓内路径>`，状态文件仍按仓分别落盘。
 
 读取输出并核查以下四项：
 
@@ -51,6 +56,7 @@ python3 <SKILL_DIR>/scripts/classify_risk.py --context /tmp/er_context.json > /t
 - 目标仓库路径与当前审查范围（`initial` 给全量 diff；`incremental` 只给增量 diff 与上一轮 `open` 项列表）
 - 变更文件列表、公开接口/协议/配置变更清单、测试文件列表
 - 命中的模块 `REVIEW.md` 全文（不注入无关目录的规则）
+- `intent_docs`：spec 与计划的路径、`review_focus` 原文，以及 `require_plan_check` 的取值（由 `logic-reviewer` 逐条核对）
 - 用户或 PR 声明的变更意图（如有）
 
 **硬性产出约束**：每条候选问题必须提供 `file`、`line`、`severity`、`dimension`、`summary`、`causal_chain`（输入或状态 -> 触发路径 -> 失效结果）。缺少行号或因果链的候选直接丢弃。
@@ -69,15 +75,16 @@ python3 <SKILL_DIR>/scripts/classify_risk.py --context /tmp/er_context.json > /t
 
 ### 阶段 3：输出标准化评审单
 
-本技能**不越权代替人工 Approve**，也**不生成完整 PR 正文**（写 PR 时将本结论单直接交给对应 PR 写作技能填入自查披露段）。评审单固定包含五块：
+本技能**不越权代替人工 Approve**，也**不生成完整 PR 正文**（写 PR 时将本结论单直接交给对应 PR 写作技能填入自查披露段）。评审单固定包含六块：
 
 1. **摘要头**：分支、评审轮次、审查模式（全量/增量）、风险等级及触发理由、运行证据状态（`VERIFIED / STALE / UNVERIFIED`）。
 2. **人工重点关注与盲区**：直接列出 `human_focus_hints`（自动化与 AI 最可能漏掉的验证盲区、高危路径或新样板模式）。
 3. **维度覆盖矩阵**（`High` 风险必填；其他级别按需）：每个维度明确标出「查过无问题 / 发现 N 处 / 不适用（附理由）」。
-4. **分级发现清单**（按 `Critical > High > Medium > Low` 排序，先列 `Confirmed`，再列 `Uncertain`）：
+4. **计划核对**（`require_plan_check` 为 `true` 时必填）：逐条列出 `plan_check` 的结论与依据位置，并列出 `set_aside` 的全部条目，由人工决定是否处理。
+5. **分级发现清单**（按 `Critical > High > Medium > Low` 排序，先列 `Confirmed`，再列 `Uncertain`）：
    - 标明 `ID`、`file:line`、`维度`、`触发因果链`、`是否存量`。
    - 为每条留出三选一处置槽位：**修复并补用例 / 接受并写边界理由 / 降级记账**。
-5. **折叠区：已排除候选及代码反证**：列出全部 `Refuted` 条目及对应的 `file:line` 反证依据，方便人类 10 秒抽检，绝不黑盒删发现。
+6. **折叠区：已排除候选及代码反证**：列出全部 `Refuted` 条目及对应的 `file:line` 反证依据，方便人类 10 秒抽检，绝不黑盒删发现。
 
 ### 阶段 4：状态落盘与精准熔断
 
